@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twin Reef — The Sunken Post Office</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{--ink:#eaf7f4;--dim:#9fd3cb;--gold:#ffd166;--coral:#ff7a6b;--panel:#0b3542;--line:#1d5b6b}
+  body{font-family:Georgia,'Times New Roman',serif;background:radial-gradient(1200px 700px at 50% -10%,#14606f 0%,#08303e 55%,#041e29 100%);color:var(--ink);min-height:100vh;padding:14px 18px 18px}
+  header{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;max-width:1240px;margin:0 auto}
+  h1{font-size:34px;letter-spacing:.5px;color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.45)}
+  h1 .amp{color:var(--gold);font-style:italic}
+  .sub{color:var(--dim);font-style:italic;font-size:15px}
+  #hud{max-width:1240px;margin:10px auto 10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .chip{background:rgba(6,42,54,.82);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:15px;white-space:nowrap}
+  .chip b{color:var(--gold);font-variant-numeric:tabular-nums}
+  .chip.warn b{color:var(--coral)}
+  .spacer{flex:1}
+  button{font-family:inherit;font-size:15px;background:linear-gradient(180deg,#17657a,#0d4658);color:#fff;border:1px solid #2b7d93;border-radius:999px;padding:7px 16px;cursor:pointer}
+  button:hover{background:linear-gradient(180deg,#1d7a93,#11586e)}
+  button:active{transform:translateY(1px)}
+  button:disabled{opacity:.45;cursor:default}
+  #stage{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .frame{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 14px 34px rgba(0,0,0,.4)}
+  .frame.focused{border-color:var(--gold);box-shadow:0 0 0 2px rgba(255,209,102,.35),0 14px 34px rgba(0,0,0,.4)}
+  .tag{position:absolute;top:14px;left:16px;z-index:3;background:rgba(4,30,41,.78);border:1px solid rgba(159,211,203,.5);color:var(--dim);font-size:12.5px;letter-spacing:2px;text-transform:uppercase;padding:3px 10px;border-radius:999px;pointer-events:none}
+  canvas{display:block;width:100%;height:auto;border-radius:9px;cursor:crosshair}
+  #bar{max-width:1240px;margin:11px auto 0;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  #msg{font-size:16.5px;font-style:italic;color:#dff3ee;min-height:22px}
+  #pips{display:flex;gap:6px;align-items:center}
+  .pip{width:26px;height:10px;border-radius:5px;background:#12414f;border:1px solid var(--line)}
+  .pip.done{background:var(--gold)}
+  .pip.now{background:#2b9db8}
+  .help{max-width:1240px;margin:8px auto 0;color:var(--dim);font-size:13.5px;line-height:1.55}
+  .help kbd{background:#0d4658;border:1px solid #2b7d93;border-bottom-width:2px;border-radius:4px;padding:0 5px;font-family:inherit;color:#fff}
+  #overlay{position:fixed;inset:0;background:rgba(3,22,31,.72);display:none;align-items:center;justify-content:center;z-index:10;padding:20px}
+  #overlay.show{display:flex}
+  .card{max-width:560px;width:100%;background:linear-gradient(180deg,#0d4356,#072c3a);border:1px solid #2b7d93;border-radius:18px;padding:30px 34px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+  .card h2{font-size:31px;color:#fff;margin-bottom:10px}
+  .card p{color:#cfe9e3;font-size:16.5px;line-height:1.6;margin-bottom:12px}
+  .card .big{font-size:21px;color:var(--gold)}
+  .card button{font-size:18px;padding:10px 28px;margin-top:6px}
+  @media(max-width:820px){#stage{grid-template-columns:1fr}h1{font-size:26px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Twin Reef <span class="amp">— the Sunken Post Office</span></h1>
+  <div class="sub">Every reef is painted twice for the morning post. The twin always comes back quietly wrong.</div>
+</header>
+<div id="hud">
+  <span class="chip" id="sceneChip">Scene <b>1 / 6</b></span>
+  <span class="chip" id="foundChip">Found <b>0</b> · <b>6</b> still hiding</span>
+  <span class="chip" id="scoreChip">Score <b>0</b></span>
+  <span class="chip" id="timeChip">Time <b>2:00</b></span>
+  <span class="chip" id="streakChip">Streak <b>×0</b></span>
+  <span class="spacer"></span>
+  <button id="hintBtn" title="Hint (H) — costs 40 points">✦ Hint −40</button>
+  <button id="pauseBtn" title="Pause (P)">Pause</button>
+  <button id="restartBtn" title="Restart scene (R)">Restart</button>
+  <button id="soundBtn" title="Sound (M)">Sound on</button>
+</div>
+<div id="stage">
+  <div class="frame" id="frameL"><div class="tag">The original</div><canvas id="cvL" width="1160" height="870"></canvas></div>
+  <div class="frame" id="frameR"><div class="tag">The twin</div><canvas id="cvR" width="1160" height="870"></canvas></div>
+</div>
+<div id="bar">
+  <div id="pips"></div>
+  <div id="msg">Click a difference in either painting to ring it with a golden postmark.</div>
+</div>
+<p class="help">How to play: compare the two reef paintings and click every spot where the twin differs — a missing shell, a changed colour, a lamp gone dark. A find scores 100 plus a streak bonus; a wrong mark costs 25 points and 3 seconds. <kbd>H</kbd> buys a trembling hint ring for 40 points. Keyboard: <kbd>←↑↓→</kbd> move the brass reticle, <kbd>Tab</kbd> switches painting, <kbd>Enter</kbd> marks, <kbd>P</kbd> pauses, <kbd>R</kbd> restarts the scene, <kbd>M</kbd> mutes. Clear all six reefs before their tides run out.</p>
+<div id="overlay"><div class="card">
+  <h2 id="ovTitle">Twin Reef</h2>
+  <p id="ovText"></p>
+  <p class="big" id="ovBig"></p>
+  <button id="ovBtn">Begin the round</button>
+</div></div>
+<script>
+'use strict';
+/* Twin Reef — The Sunken Post Office.
+   An original spot-the-difference game: six procedurally painted reef scenes,
+   each drawn twice with a handful of quiet differences. No external assets. */
+const W = 580, H = 435;               // logical painting size (canvas is 2x)
+const cvL = document.getElementById('cvL'), cvR = document.getElementById('cvR');
+const ctxL = cvL.getContext('2d'), ctxR = cvR.getContext('2d');
+ctxL.scale(2, 2); ctxR.scale(2, 2);
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const SHOT = params.get('shot');      // screenshot staging: cover|play|hint|victory
+
+/* ---------- deterministic helpers ---------- */
+function rng(seed){ let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const lerp = (a,b,t) => a + (b-a)*t;
+function rr(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+function circ(c,x,y,r,fill){ c.beginPath(); c.arc(x,y,r,0,Math.PI*2); if(fill){ c.fillStyle=fill; c.fill(); } }
+function ell(c,x,y,rx,ry,fill,rot=0){ c.beginPath(); c.ellipse(x,y,rx,ry,rot,0,Math.PI*2); if(fill){ c.fillStyle=fill; c.fill(); } }
+function poly(c,pts,fill){ c.beginPath(); c.moveTo(pts[0][0],pts[0][1]); for(let i=1;i<pts.length;i++) c.lineTo(pts[i][0],pts[i][1]); c.closePath(); if(fill){ c.fillStyle=fill; c.fill(); } }
+function line(c,x1,y1,x2,y2,stroke,w=2){ c.beginPath(); c.moveTo(x1,y1); c.lineTo(x2,y2); c.strokeStyle=stroke; c.lineWidth=w; c.lineCap='round'; c.stroke(); }
+function curve(c,pts,stroke,w=2){ c.beginPath(); c.moveTo(pts[0][0],pts[0][1]); for(let i=1;i<pts.length-1;i++){ const mx=(pts[i][0]+pts[i+1][0])/2, my=(pts[i][1]+pts[i+1][1])/2; c.quadraticCurveTo(pts[i][0],pts[i][1],mx,my); } c.strokeStyle=stroke; c.lineWidth=w; c.lineCap='round'; c.stroke(); }
+/* ---------- little reef creatures & props (all drawn, nothing loaded) ---------- */
+function fish(c,x,y,s,color,dir=1,stripe=null,t=0){
+  const wag = Math.sin(t*6 + x*0.05) * 0.18;
+  c.save(); c.translate(x,y); c.scale(dir*s, s);
+  poly(c,[[-14,0],[-26,-9+wag*10],[-24,0],[-26,9+wag*10]], color);          // tail
+  ell(c,0,0,17,9.5,color);                                                   // body
+  ell(c,3,-3,11,5,'rgba(255,255,255,.28)');
+  if(stripe){ c.save(); c.beginPath(); c.ellipse(0,0,17,9.5,0,0,Math.PI*2); c.clip();
+    c.fillStyle=stripe; c.fillRect(-4,-10,5,20); c.fillRect(5,-10,4,20); c.restore(); }
+  poly(c,[[-2,-8],[5,-15],[8,-7]], color);                                   // dorsal fin
+  circ(c,10,-2,2.4,'#10222b'); circ(c,10.8,-2.8,0.9,'#fff');
+  c.restore();
+}
+function turtle(c,x,y,s,shell,skin,dir=1,t=0,hat=null){
+  const pad = Math.sin(t*2.2 + x*0.03) * 0.35;
+  c.save(); c.translate(x,y); c.scale(dir*s, s);
+  ell(c,-26,10,13,5.5,skin,0.5+pad); ell(c,24,12,13,5.5,skin,-0.4-pad);      // flippers
+  ell(c,40,-4,10,8,skin); circ(c,45,-6,2,'#10222b');                          // head
+  ell(c,0,0,38,24,shell); ell(c,0,-3,32,19,'rgba(255,255,255,.16)');
+  c.strokeStyle='rgba(20,40,30,.45)'; c.lineWidth=2;
+  for(const [hx,hy,hr] of [[-16,-6,10],[4,-10,11],[20,2,9],[-4,6,10],[-24,6,8]]){
+    c.beginPath(); c.arc(hx,hy,hr,0,Math.PI*2); c.stroke(); }
+  if(hat){ poly(c,[[30,-14],[52,-14],[41,-30]],hat); circ(c,41,-31,4,'#fff'); }
+  c.restore();
+}
+function jelly(c,x,y,s,color,t=0,spots=true){
+  const pulse = 1 + Math.sin(t*2.4 + x*0.04) * 0.07;
+  c.save(); c.translate(x,y); c.scale(s*pulse, s/pulse);
+  c.globalAlpha = 0.92;
+  c.beginPath(); c.arc(0,0,24,Math.PI,0); c.quadraticCurveTo(24,10,12,8);
+  c.quadraticCurveTo(0,13,-12,8); c.quadraticCurveTo(-24,10,-24,0); c.closePath();
+  c.fillStyle=color; c.fill();
+  ell(c,-8,-13,9,6,'rgba(255,255,255,.4)');
+  if(spots) for(const [sx,sy] of [[-13,-6],[2,-16],[14,-7],[6,-3]]) circ(c,sx,sy,3,'rgba(255,255,255,.55)');
+  c.globalAlpha = 0.75;
+  for(let i=-2;i<=2;i++){
+    const sway = Math.sin(t*3 + i*1.3 + x*0.05) * 5;
+    curve(c,[[i*9,8],[i*9+sway,26],[i*9-sway,44],[i*9+sway,60]],color,3.2);
+  }
+  c.restore(); c.globalAlpha = 1;
+}
+function seahorse(c,x,y,s,color,dir=1,t=0){
+  const bob = Math.sin(t*2 + x*0.05) * 3;
+  c.save(); c.translate(x,y+bob); c.scale(dir*s, s);
+  curve(c,[[0,-26],[10,-14],[12,2],[4,16],[-6,24],[-14,18],[-10,8]],color,9);
+  ell(c,4,2,11,15,color);
+  poly(c,[[2,-30],[20,-24],[4,-18]],color);                                   // snout head
+  circ(c,8,-25,2.2,'#10222b');
+  poly(c,[[-6,-16],[-18,-24],[-12,-8]],'rgba(255,255,255,.45)');              // fin
+  c.strokeStyle='rgba(90,40,10,.35)'; c.lineWidth=1.6;
+  for(let i=0;i<4;i++){ c.beginPath(); c.arc(4,-6+i*8,10-i,0.3,2.6); c.stroke(); }
+  c.restore();
+}
+function crab(c,x,y,s,color,t=0,claws=2){
+  const snap = Math.sin(t*3.2 + x) * 0.12;
+  c.save(); c.translate(x,y); c.scale(s,s);
+  for(const d of [-1,1]) for(let i=0;i<3;i++)
+    curve(c,[[d*16,4+i*3],[d*30,10+i*5],[d*38,20+i*4]],color,4);
+  if(claws>0){ c.save(); c.translate(-24,-12); c.rotate(-0.5+snap);
+    circ(c,0,0,11,color); poly(c,[[0,0],[-14,-8],[-4,4]],color); c.restore(); }
+  if(claws>1){ c.save(); c.translate(24,-12); c.rotate(0.5-snap);
+    circ(c,0,0,11,color); poly(c,[[0,0],[14,-8],[4,4]],color); c.restore(); }
+  ell(c,0,0,24,15,color); ell(c,0,-5,17,8,'rgba(255,255,255,.25)');
+  line(c,-7,-12,-8,-22,color,3); line(c,7,-12,8,-22,color,3);
+  circ(c,-8,-24,4,'#fff'); circ(c,8,-24,4,'#fff');
+  circ(c,-8,-24,2,'#10222b'); circ(c,8,-24,2,'#10222b');
+  c.restore();
+}
+function starfish(c,x,y,s,color,rot=0){
+  c.save(); c.translate(x,y); c.rotate(rot); c.scale(s,s);
+  c.beginPath();
+  for(let i=0;i<10;i++){ const a=-Math.PI/2 + i*Math.PI/5, r=i%2? 9:21;
+    const px=Math.cos(a)*r, py=Math.sin(a)*r; i? c.lineTo(px,py) : c.moveTo(px,py); }
+  c.closePath(); c.fillStyle=color; c.fill();
+  for(const [dx,dy] of [[0,-12],[-9,4],[9,4],[0,2],[-4,-4],[5,-5]]) circ(c,dx,dy,2,'rgba(255,255,255,.6)');
+  c.restore();
+}
+function shell(c,x,y,s,color,rot=0){
+  c.save(); c.translate(x,y); c.rotate(rot); c.scale(s,s);
+  c.beginPath(); c.moveTo(0,12);
+  c.bezierCurveTo(-20,4,-18,-14,0,-16); c.bezierCurveTo(18,-14,20,4,0,12); c.closePath();
+  c.fillStyle=color; c.fill();
+  c.strokeStyle='rgba(120,60,40,.4)'; c.lineWidth=1.8;
+  for(const a of [-0.9,-0.45,0,0.45,0.9]){ c.beginPath(); c.moveTo(0,11);
+    c.lineTo(Math.sin(a)*17, 11-Math.cos(a)*25); c.stroke(); }
+  c.restore();
+}
+function clam(c,x,y,s,open,pearlColor){
+  c.save(); c.translate(x,y); c.scale(s,s);
+  ell(c,0,6,30,13,'#7d6ba8');
+  c.save(); c.translate(-26,2); c.rotate(open? -0.85 : -0.08);
+  ell(c,26,-4,30,13,'#9785c4'); ell(c,26,-8,22,7,'rgba(255,255,255,.3)'); c.restore();
+  if(open && pearlColor){ circ(c,2,-2,9,pearlColor); circ(c,-1,-5,3,'rgba(255,255,255,.85)'); }
+  c.restore();
+}
+function coral(c,x,y,s,color,t=0,seed=1){
+  const r = rng(seed);
+  c.save(); c.translate(x,y); c.scale(s,s); c.lineCap='round';
+  const branch=(bx,by,ang,len,w,depth)=>{
+    const ex=bx+Math.cos(ang)*len, ey=by+Math.sin(ang)*len;
+    line(c,bx,by,ex,ey,color,w); circ(c,ex,ey,w*0.62,color);
+    if(depth<=0) return;
+    branch(ex,ey,ang-0.45-r()*0.3,len*0.72,w*0.7,depth-1);
+    branch(ex,ey,ang+0.4+r()*0.35,len*0.68,w*0.7,depth-1);
+  };
+  branch(0,0,-Math.PI/2,34,9,3);
+  c.restore();
+}
+function kelp(c,x,y,h,color,t=0,seed=1,leaves=true){
+  const r = rng(seed); const pts=[];
+  for(let i=0;i<=6;i++){ const f=i/6;
+    pts.push([x + Math.sin(t*1.1 + f*4 + seed) * 9 * f, y - h*f]); }
+  curve(c,pts,color,6);
+  if(leaves) for(let i=1;i<6;i++){ const [px,py]=pts[i], d=i%2?1:-1;
+    ell(c,px+d*13,py-4,15,5.5,color,d*0.55); }
+  void r;
+}
+function lantern(c,x,y,s,lit,t=0){
+  c.save(); c.translate(x,y); c.scale(s,s);
+  if(lit){ const g=c.createRadialGradient(0,0,2,0,0,44);
+    g.addColorStop(0,'rgba(255,214,120,.75)'); g.addColorStop(1,'rgba(255,214,120,0)');
+    circ(c,0,0,44,g); }
+  line(c,0,-26,0,-14,'#3a2c20',3);
+  rr(c,-11,-14,22,30,5); c.fillStyle='#4a3826'; c.fill();
+  rr(c,-7,-10,14,22,3); c.fillStyle= lit? '#ffd98a' : '#5d6a70'; c.fill();
+  if(lit) circ(c,0,1,4.5,'#fff3cf');
+  poly(c,[[-13,-14],[13,-14],[7,-21],[-7,-21]],'#3a2c20');
+  c.restore(); void t;
+}
+function bubbles(c,seed,n,t,alpha=0.5){
+  const r=rng(seed);
+  for(let i=0;i<n;i++){ const bx=r()*W, speed=14+r()*22, br=2+r()*5;
+    const by=H - ((r()*H + t*speed) % (H+30)) + 15;
+    c.beginPath(); c.arc(bx+Math.sin(t*2+i)*3,by,br,0,Math.PI*2);
+    c.strokeStyle=`rgba(220,245,255,${alpha})`; c.lineWidth=1.4; c.stroke();
+    circ(c,bx-br*0.3,by-br*0.3,br*0.28,`rgba(255,255,255,${alpha})`); }
+}
+function school(c,seed,n,t,yBase,color,dir=1){
+  const r=rng(seed);
+  for(let i=0;i<n;i++){ const off=r()*160, dy=(r()-0.5)*70, s=0.45+r()*0.4;
+    const span=W+220, fx=((off + t*(16+r()*6))%span)-110;
+    fish(c, dir>0? fx : W-fx, yBase+dy+Math.sin(t*2+i)*4, s, color, dir, null, t+i); }
+}
+/* ---------- scene painting ---------- */
+function backdrop(c,top,mid,bottom,sand,t,rays=true){
+  const g=c.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,top); g.addColorStop(0.55,mid); g.addColorStop(1,bottom);
+  c.fillStyle=g; c.fillRect(0,0,W,H);
+  if(rays){ c.save(); c.globalAlpha=0.13; c.fillStyle='#eafff6';
+    for(let i=0;i<5;i++){ const x=40+i*125+Math.sin(t*0.4+i)*8;
+      poly(c,[[x,-10],[x+34,-10],[x+95,H*0.72],[x+18,H*0.72]],'#eafff6'); }
+    c.restore(); }
+  // distant reef silhouettes
+  c.fillStyle='rgba(6,40,52,.35)';
+  c.beginPath(); c.moveTo(0,H*0.78);
+  for(let x=0;x<=W;x+=40) c.lineTo(x, H*0.78 - 26 - 22*Math.sin(x*0.021+2));
+  c.lineTo(W,H); c.lineTo(0,H); c.closePath(); c.fill();
+  // sand
+  const sg=c.createLinearGradient(0,H-78,0,H);
+  sg.addColorStop(0,sand); sg.addColorStop(1,'rgba(90,70,40,.55)');
+  c.fillStyle=sg; c.beginPath(); c.moveTo(0,H-58);
+  for(let x=0;x<=W;x+=36) c.lineTo(x, H-58 + 9*Math.sin(x*0.03+1));
+  c.lineTo(W,H); c.lineTo(0,H); c.closePath(); c.fill();
+  const r=rng(99);
+  for(let i=0;i<46;i++) circ(c,r()*W,H-52+r()*46,1.6,'rgba(255,255,255,.28)');
+}
+function rock(c,x,y,s,color){ ell(c,x,y,44*s,20*s,color); ell(c,x-24*s,y+5*s,28*s,14*s,color);
+  ell(c,x+26*s,y+6*s,30*s,15*s,color); ell(c,x-8*s,y-8*s,24*s,11*s,'rgba(255,255,255,.14)'); }
+function signPost(c,x,y,text,bg){
+  line(c,x,y,x,y-52,'#5a4030',6);
+  rr(c,x-52,y-84,104,34,7); c.fillStyle=bg; c.fill();
+  c.strokeStyle='rgba(255,255,255,.65)'; c.lineWidth=2; c.stroke();
+  c.fillStyle='#fff8e8'; c.font='bold 15px Georgia'; c.textAlign='center';
+  c.fillText(text,x,y-62);
+}
+
+/* Each painter takes v = 0 (original) or 1 (twin). Differences are the
+   places where the twin quietly disagrees; LEVELS lists their hotspots. */
+function paintPostOffice(c,v,t){
+  backdrop(c,'#3fa8b8','#1d7d92','#0d4d63','#e8d9a8',t);
+  school(c,11,7,t,86,'rgba(20,80,95,.55)');
+  rock(c,86,392,1.15,'#2c6b74'); rock(c,512,398,1.3,'#2c6b74'); rock(c,300,410,0.9,'#357984');
+  coral(c,52,398,0.95,'#ff8a75',t,21); coral(c,540,404,0.8,'#ffb26b',t,22);
+  kelp(c,128,404,120,'#2e9e77',t,31); kelp(c,468,408,96,'#37b083',t,32);
+  // the post office: a red post-box cottage on the sand
+  rr(c,196,238,188,132,10); c.fillStyle='#b8402f'; c.fill();
+  rr(c,196,238,188,20,10); c.fillStyle='#93301f'; c.fill();
+  poly(c,[[182,244],[398,244],[356,196],[224,196]],'#6e3b2a');               // roof
+  poly(c,[[224,196],[356,196],[344,182],[236,182]],'#7d4632');
+  rr(c,214,282,52,88,8); c.fillStyle='#5d2d1e'; c.fill();                     // door
+  circ(c,256,328,4,'#ffd166');
+  rr(c,300,278,58,52,6); c.fillStyle= v? '#33545e' : '#ffe9a8'; c.fill();     // window: lit / dark
+  line(c,329,278,329,330,'#5d2d1e',4); line(c,300,304,358,304,'#5d2d1e',4);
+  rr(c,224,214,132,26,6); c.fillStyle='#f6ead2'; c.fill();                    // sign
+  c.fillStyle='#8a3324'; c.font='bold 16px Georgia'; c.textAlign='center';
+  c.fillText('REEF POST',290,232);
+  rr(c,306,344,64,13,6); c.fillStyle='#3a2c20'; c.fill();                     // letter slot
+  if(!v){ rr(c,322,330,34,20,3); c.fillStyle='#fff6df'; c.fill();             // envelope in slot
+    poly(c,[[322,330],[356,330],[339,343]],'#e8d9b8'); }
+  // flag on the roof: raised red vs lowered teal
+  line(c,384,240,384,168,'#e8e2d2',4);
+  if(v) poly(c,[[384,196],[352,206],[384,216]],'#2b9db8');
+  else poly(c,[[384,168],[418,179],[384,190]],'#ffcf4d');
+  // post turtle swimming past, hat in the original only
+  turtle(c,108,168,0.92,'#3f8f5f','#7fc98f',1,t, v? null : '#e4572e');
+  fish(c,452,150,1.05, v? '#b388eb' : '#ffb703',-1,'rgba(255,255,255,.75)',t); // striped fish colour
+  fish(c,492,196,0.8,'#4cc9f0',-1,null,t+2);
+  seahorse(c,160,318,0.85,'#f4a259',1,t);
+  starfish(c,452,392,1.0, v? '#4cc9f0' : '#ff7a6b',0.4);                      // starfish colour
+  shell(c,120,402,0.9,'#ffd6c9',0.3); shell(c,404,406,0.75,'#ffc9d6',-0.4);
+  if(!v) shell(c,168,410,0.7,'#fff1c9',0.9);                                  // extra shell
+  crab(c,516,368,0.72,'#e4572e',t);
+  bubbles(c,41,16,t);
+}
+function paintKelpForest(c,v,t){
+  backdrop(c,'#57b98a','#2a8a6e','#14524a','#d9e2ae',t);
+  school(c,12,9,t,70,'rgba(16,70,55,.5)',-1);
+  for(let i=0;i<7;i++) kelp(c,36+i*84+(i%2)*18,420,250+((i*53)%90),
+    i%2? '#1f7a55':'#2b9a68',t,50+i, !(v && i===4));                          // one kelp loses its leaves
+  rock(c,110,402,1.2,'#1e5c4c'); rock(c,486,406,1.25,'#1e5c4c');
+  coral(c,74,406,0.8,'#ff9e7d',t,61); coral(c,522,408,0.9,'#c77dff',t,62);
+  seahorse(c,196,196,1.15, v? '#4cc9f0' : '#ffd166', v? -1 : 1, t);          // seahorse turns & recolours
+  seahorse(c,392,150,0.9,'#ff8fab',-1,t+1);
+  clam(c,300,388,1.25, !v, '#fff3f8');                                        // clam open with pearl / shut
+  crab(c,128,378,0.95,'#d1495b',t, v? 1 : 2);                                // crab loses a claw
+  fish(c,452,238,1.1,'#ffd166',-1, v? null : '#e4572e',t);                   // fish stripes vanish
+  fish(c,120,110,0.85,'#90e0a8',1,null,t+3);
+  turtle(c,470,110,0.7,'#2f7d5b','#6fbf8a',-1,t);
+  shell(c,206,408,0.95, v? '#b388eb' : '#ffd6c9',0.2);                        // shell colour
+  starfish(c,420,404,0.85,'#ffb26b',-0.3);
+  lantern(c,300,120,0.95,true,t);
+  line(c,300,94,300,40,'rgba(40,60,40,.6)',2);
+  bubbles(c,42,14,t);
+}
+function paintTurtleBay(c,v,t){
+  backdrop(c,'#5ec8d8','#2b93b8','#145a80','#f2e3b3',t);
+  // sun disc through the water + a little island shadow above
+  circ(c,486,58,34,'rgba(255,240,180,.9)'); circ(c,486,58,52,'rgba(255,240,180,.25)');
+  ell(c,110,26,120,20,'rgba(10,70,60,.55)'); ell(c,110,16,70,14,'rgba(16,95,70,.6)');
+  school(c,13,8,t,120,'rgba(18,80,105,.5)');
+  rock(c,90,400,1.1,'#2a6b7d'); rock(c,520,402,1.2,'#2a6b7d');
+  coral(c,60,404,0.9,'#ff8a75',t,71); coral(c,548,406,0.75,'#ffd166',t,72);
+  kelp(c,150,410,110,'#2e9e77',t,73); kelp(c,448,412,92,'#37b083',t,74);
+  turtle(c,292,208,1.55,'#35785a','#83c99a',1,t, v? '#ffd166' : null);       // elder turtle gains a hat
+  turtle(c,128,300,0.8,'#3f8f5f','#7fc98f',1,t+2);
+  if(!v) turtle(c,452,318,0.62,'#2f7d5b','#6fbf8a',-1,t+4);                  // baby turtle missing
+  fish(c,150,140,1.0,'#ff8fab',1,'rgba(255,255,255,.8)',t);
+  fish(c,470,170,0.9, v? '#90e0a8' : '#4cc9f0',-1,null,t+1);                 // fish colour
+  jelly(c,84,120,0.8,'rgba(255,183,213,.9)',t, !v);                           // jelly spots vanish
+  clam(c,238,396,1.0,true, v? '#ffd166' : '#ffffff');                         // pearl colour
+  starfish(c,356,402,0.95,'#ff7a6b',0.2);
+  if(v) starfish(c,404,410,0.7,'#c77dff',-0.5);                               // extra starfish in twin
+  shell(c,180,410,0.8,'#ffd6c9',-0.3);
+  signPost(c,520,398, v? 'BAY →' : '← BAY','#17657a');                        // sign flips
+  bubbles(c,43,18,t);
+}
+function paintShipwreck(c,v,t){
+  backdrop(c,'#2e6b8a','#1b4a68','#0d2c44','#cbb98d',t,false);
+  circ(c,90,64,26,'rgba(230,245,255,.75)'); circ(c,90,64,44,'rgba(230,245,255,.16)'); // moon
+  school(c,14,6,t,96,'rgba(10,45,65,.55)',-1);
+  rock(c,70,404,1.2,'#274b5c'); rock(c,530,406,1.15,'#274b5c');
+  // hull of the wreck, tilted on the sand
+  c.save(); c.translate(290,300); c.rotate(-0.045);
+  poly(c,[[-190,-40],[190,-40],[140,66],[-120,66]],'#6b4a2f');
+  poly(c,[[-190,-40],[190,-40],[178,-14],[-178,-14]],'#7d5836');
+  c.strokeStyle='rgba(40,24,12,.5)'; c.lineWidth=3;
+  for(const yy of [2,26,48]){ c.beginPath(); c.moveTo(-168+yy,yy); c.lineTo(168-yy*0.6,yy); c.stroke(); }
+  for(let i=0;i<4;i++){ const px=-120+i*76;                                    // portholes
+    circ(c,px,8,17,'#c9a227'); circ(c,px,8,12, (v && i===2)? '#22303a' : '#ffe9a8'); }
+  rr(c,-196,-96,20,62,5); c.fillStyle='#5d3f27'; c.fill();                     // stern post
+  line(c,120,-40,120,-168,'#5d3f27',9);                                        // mast
+  line(c,120,-168,40,-44,'rgba(230,220,200,.55)',2.5);
+  line(c,120,-168,196,-44,'rgba(230,220,200,.55)',2.5);
+  if(!v){ poly(c,[[120,-166],[168,-150],[120,-134]],'#e4572e'); }              // pennant gone
+  else poly(c,[[120,-166],[76,-150],[120,-134]],'#2b9db8');                    // pennant flipped & recoloured
+  c.restore();
+  // octopus librarian reading on deck
+  const ox=196, oy=238;
+  for(let i=0;i<5;i++){ const sway=Math.sin(t*2.4+i*1.2)*5;
+    curve(c,[[ox-26+i*13,oy+22],[ox-32+i*15+sway,oy+44],[ox-24+i*14,oy+58]],'#b565a7',8); }
+  ell(c,ox,oy,34,30,'#c77db8'); ell(c,ox-10,oy-12,14,9,'rgba(255,255,255,.3)');
+  circ(c,ox-11,oy-2,4.5,'#fff'); circ(c,ox+11,oy-2,4.5,'#fff');
+  circ(c,ox-11,oy-2,2.2,'#241430'); circ(c,ox+11,oy-2,2.2,'#241430');
+  c.save(); c.translate(ox+38,oy+26); c.rotate(-0.15);                         // open book
+  poly(c,[[0,0],[30,-7],[30,17],[0,24]], v? '#7fb069' : '#e4572e');
+  poly(c,[[0,0],[-30,-7],[-30,17],[0,24]], v? '#94c47d' : '#f0715a');
+  c.restore();
+  // anchor & treasure chest
+  c.save(); c.translate(486,352); c.rotate(0.5);
+  line(c,0,-44,0,30,'#3d4a52',8); line(c,-22,-30,22,-30,'#3d4a52',7);
+  c.beginPath(); c.arc(0,6,34,0.25*Math.PI,0.75*Math.PI); c.strokeStyle='#3d4a52'; c.lineWidth=8; c.stroke();
+  circ(c,0,-50,9,'rgba(0,0,0,0)'); c.beginPath(); c.arc(0,-50,9,0,Math.PI*2);
+  c.strokeStyle='#3d4a52'; c.lineWidth=6; c.stroke(); c.restore();
+  rr(c,66,352,76,44,7); c.fillStyle='#7d5836'; c.fill();
+  if(v){ poly(c,[[66,352],[142,352],[132,326],[76,326]],'#8a653e');           // chest open…
+    circ(c,88,338,7,'#ffd166'); circ(c,106,332,8,'#ffe29a'); circ(c,122,339,6,'#ffd166'); }
+  else { rr(c,66,338,76,18,8); c.fillStyle='#8a653e'; c.fill(); }              // …or shut
+  rr(c,98,352,12,18,3); c.fillStyle='#c9a227'; c.fill();
+  lantern(c,392,214,1.0,!v,t);                                                 // deck lantern dark in twin
+  line(c,392,188,392,150,'rgba(30,40,50,.7)',2.5);
+  fish(c,96,170,0.95,'#ffd166',1,'#e4572e',t);
+  if(!v) fish(c,150,128,0.7,'#4cc9f0',1,null,t+2);                            // small fish missing
+  starfish(c,300,404,0.9,'#ffb26b',0.5);
+  bubbles(c,44,12,t,0.4);
+}
+function paintAbyss(c,v,t){
+  backdrop(c,'#1c2a5e','#141f4a','#0a1230','#5d5a8a',t,false);
+  const r=rng(7);                                                              // plankton stars
+  for(let i=0;i<70;i++){ const px=r()*W, py=r()*H*0.85;
+    circ(c,px,py,1.3,`rgba(190,230,255,${0.35+0.4*Math.abs(Math.sin(t*1.6+i))})`); }
+  rock(c,96,406,1.3,'#232a52'); rock(c,500,408,1.35,'#232a52'); rock(c,300,416,1.0,'#2b3260');
+  coral(c,64,408,0.9,'#7b6fd0',t,81); coral(c,536,410,0.85,'#4cc9f0',t,82);
+  jelly(c,128,128,1.05,'rgba(255,143,171,.92)',t);
+  jelly(c,452,104,0.85,'rgba(150,200,255,.92)',t+2);
+  if(!v) jelly(c,300,84,0.62,'rgba(190,160,255,.9)',t+4);                     // third jelly missing
+  // anglerfish with its lure
+  const ax=300, ay=252+Math.sin(t*1.4)*6;
+  c.save(); c.translate(ax,ay);
+  poly(c,[[-58,0],[-88,-24],[-84,0],[-88,24]],'#3d4a8a');
+  ell(c,0,0,62,42,'#46539c'); ell(c,6,16,44,22,'#5a68b8');
+  poly(c,[[-6,-38],[16,-58],[26,-34]],'#3d4a8a');
+  circ(c,34,-12,6,'#fff'); circ(c,36,-12,3,'#101830');
+  c.beginPath(); c.arc(38,12,24,0.15*Math.PI,0.62*Math.PI);
+  c.strokeStyle='#141c3d'; c.lineWidth=4; c.stroke();
+  for(let i=0;i<5;i++) poly(c,[[22+i*10,26],[27+i*10,38],[32+i*10,25]],'#eef4ff'); // teeth
+  curve(c,[[6,-40],[34,-72],[66,-66]],'#8fa3e8',4);                            // lure stalk
+  const lureLit = !v;
+  if(lureLit){ const g=c.createRadialGradient(70,-64,2,70,-64,40);
+    g.addColorStop(0,'rgba(255,240,170,.95)'); g.addColorStop(1,'rgba(255,240,170,0)');
+    circ(c,70,-64,40,g); }
+  circ(c,70,-64,9, lureLit? '#fff3b0' : '#4a5570');                            // lure dark in twin
+  c.restore();
+  fish(c,120,300,0.8,'#8fa3e8',1,null,t); fish(c,486,292,0.75,'#b8c6ff',-1,null,t+1);
+  clam(c,176,396,1.1,true, v? '#8fa3e8' : '#ffe9f4');                          // pearl colour
+  starfish(c,420,400,0.95, v? '#ffd166' : '#ff8fab',-0.2);                     // star colour
+  lantern(c,84,330,0.9,true,t); lantern(c,512,336,0.9,!v,t);                   // right lantern dark
+  if(v) circ(c,238,150,10,'rgba(255,240,170,.9)');                             // stray glow-orb appears
+  bubbles(c,45,10,t,0.35);
+}
+function paintPearlMarket(c,v,t){
+  backdrop(c,'#f2a65a','#d96f6a','#7a4a6e','#f2ddae',t);
+  circ(c,290,54,30,'rgba(255,236,190,.95)'); circ(c,290,54,52,'rgba(255,236,190,.25)');
+  school(c,16,7,t,104,'rgba(90,45,60,.5)');
+  rock(c,70,404,1.1,'#7a4a5e'); rock(c,524,406,1.2,'#7a4a5e');
+  // three market stalls with striped awnings
+  const stall=(x,awningA,awningB,goods)=>{
+    rr(c,x,300,128,86,6); c.fillStyle='#6e4630'; c.fill();
+    rr(c,x+8,318,112,12,4); c.fillStyle='#8a5a3a'; c.fill();
+    line(c,x+10,300,x+10,238,'#5d3a26',6); line(c,x+118,300,x+118,238,'#5d3a26',6);
+    for(let i=0;i<6;i++) poly(c,[[x-6+i*24,242],[x+18+i*24,242],[x+12+i*24,214],[x+i*24,214]],
+      i%2? awningA : awningB);
+    goods(x);
+  };
+  stall(36,'#e4572e','#fff3df',x=>{                                            // pearl stall
+    for(let i=0;i<5;i++){ circ(c,x+24+i*20,306,8,'#fff6ec'); circ(c,x+21+i*20,303,2.6,'#fff'); }
+    if(!v) circ(c,x+64,288,10,'#ffe9f4');                                      // prize pearl missing
+    crab(c,x+64,352,0.8,'#d1495b',t);
+  });
+  stall(226,'#2b9db8','#eaf7f4',x=>{                                           // shell stall
+    shell(c,x+30,304,0.85,'#ffd6c9',0.2); shell(c,x+64,302,0.95, v? '#b388eb':'#ffc9d6',-0.2);
+    shell(c,x+98,304,0.85,'#fff1c9',0.5);
+    seahorse(c,x+64,352,0.8,'#ffd166',1,t);
+  });
+  stall(416, v? '#7fb069':'#c77dff','#fff3df',x=>{                             // awning colour
+    lantern(c,x+32,292,0.8,true,t); lantern(c,x+96,292,0.8,!v,t);             // one lantern dark
+    starfish(c,x+64,356,0.85,'#ff8a75',0.3);
+  });
+  // bunting between the stalls
+  curve(c,[[164,232],[226,258],[288,232]],'rgba(255,243,223,.8)',2.5);
+  curve(c,[[354,232],[416,258],[478,232]],'rgba(255,243,223,.8)',2.5);
+  const flagCols=['#ffd166','#ff7a6b','#4cc9f0','#90e0a8'];
+  for(let i=0;i<4;i++){ const fx=186+i*30, fy=244+Math.sin(i*1.1)*4;
+    poly(c,[[fx,fy],[fx+16,fy+2],[fx+8,fy+18]],flagCols[i]); }
+  for(let i=0;i<(v?3:4);i++){ const fx=376+i*30, fy=244+Math.sin(i*1.1)*4;    // a bunting flag missing
+    poly(c,[[fx,fy],[fx+16,fy+2],[fx+8,fy+18]],flagCols[(i+2)%4]); }
+  turtle(c,120,150,0.85,'#35785a','#83c99a',1,t);
+  fish(c,452,140,1.0,'#ffd166',-1,'#e4572e',t);
+  if(v) fish(c,392,186,0.7,'#ff8fab',-1,null,t+2);                             // extra fish in twin
+  signPost(c,290,414, v? 'PEARLS 5' : 'PEARLS 3','#8a3324');                   // price sign changes
+  bubbles(c,46,14,t,0.45);
+}
+const LEVELS = [
+  { name:'The Coral Post Office', time:120, paint:paintPostOffice, diffs:[
+    [329,304,38,'The post-office window has gone dark'],
+    [339,340,34,'The letter in the slot has vanished'],
+    [400,180,40,'The roof flag flipped and changed colour'],
+    [146,139,36,'The post turtle lost its hat'],
+    [452,150,38,'The striped fish changed colour'],
+    [452,392,36,'The starfish changed colour'],
+    [168,410,34,'A little shell is missing from the sand'] ] },
+  { name:'Kelp Forest', time:115, paint:paintKelpForest, diffs:[
+    [372,240,52,'One kelp stalk lost all its leaves'],
+    [196,196,44,'The seahorse turned around and changed colour'],
+    [300,384,46,'The clam shut on its pearl'],
+    [106,366,40,'The crab is missing a claw'],
+    [452,238,40,'The golden fish lost its stripes'],
+    [206,408,36,'The shell on the sand changed colour'] ] },
+  { name:'Turtle Bay', time:125, paint:paintTurtleBay, diffs:[
+    [356,158,40,'The elder turtle is wearing a hat in the twin'],
+    [452,318,44,'The baby turtle swam away'],
+    [470,170,38,'The blue fish turned green'],
+    [84,118,42,'The jellyfish lost its spots'],
+    [238,392,40,'The pearl in the clam turned gold'],
+    [404,410,34,'An extra purple starfish appeared'],
+    [520,338,52,'The bay sign points the other way'] ] },
+  { name:'The Shipwreck Library', time:120, paint:paintShipwreck, diffs:[
+    [322,306,36,'One porthole went dark'],
+    [410,150,44,'The mast pennant flipped and changed colour'],
+    [234,264,42,'The octopus is reading a different book'],
+    [104,340,48,'The treasure chest is open in the twin'],
+    [392,214,40,'The deck lantern went out'],
+    [150,128,36,'A small blue fish is missing'] ] },
+  { name:'Abyssal Lanterns', time:115, paint:paintAbyss, diffs:[
+    [300,92,44,'The third jellyfish drifted away'],
+    [370,188,42,'The anglerfish lure went dark'],
+    [176,392,42,'The pearl turned blue-grey'],
+    [420,400,36,'The starfish changed colour'],
+    [512,336,40,'The right-hand lantern went out'],
+    [238,150,34,'A stray glow-orb appeared in the twin'] ] },
+  { name:'The Pearl Market', time:130, paint:paintPearlMarket, diffs:[
+    [100,288,36,'The prize pearl is missing'],
+    [290,302,36,'The middle shell changed colour'],
+    [480,228,52,'The third stall awning changed colour'],
+    [512,292,38,'One market lantern went out'],
+    [474,252,36,'A bunting flag is missing'],
+    [392,186,36,'An extra pink fish appeared'],
+    [290,348,54,'The pearl price on the sign changed'] ] },
+];
+const TOTAL_DIFFS = LEVELS.reduce((n,l)=>n+l.diffs.length,0);
+
+/* ---------- game state ---------- */
+const S = {
+  mode:'menu',           // menu | playing | paused | clear | over | victory
+  level:0, found:new Set(), score:0, streak:0, bestStreak:0,
+  timeLeft:120, hints:0, wrong:0, totalFound:0,
+  hintIdx:-1, hintUntil:0, marks:[], reticle:{side:0,x:W/2,y:H/2,show:false},
+  startedAt:0,
+};
+let soundOn = true, audioCtx = null;
+function beep(freq,dur=0.14,type='sine',gain=0.12,when=0){
+  if(!soundOn) return;
+  try{
+    audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+    const t0 = audioCtx.currentTime + when;
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type=type; o.frequency.setValueAtTime(freq,t0);
+    g.gain.setValueAtTime(gain,t0); g.gain.exponentialRampToValueAtTime(0.001,t0+dur);
+    o.connect(g).connect(audioCtx.destination); o.start(t0); o.stop(t0+dur+0.02);
+  }catch(e){ /* sound is decoration */ }
+}
+const sfxFind  = () => { beep(880,.16,'sine',.14); beep(1318,.22,'sine',.12,.09); };
+const sfxWrong = () => beep(196,.22,'triangle',.14);
+const sfxClear = () => [523,659,784,1046].forEach((f,i)=>beep(f,.24,'sine',.13,i*0.11));
+const sfxHint  = () => beep(1568,.3,'sine',.08);
+
+function fmtTime(s){ s=Math.max(0,Math.ceil(s)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+function setMsg(m){ $('msg').textContent = m; }
+function refreshHud(){
+  const lv = LEVELS[S.level];
+  $('sceneChip').innerHTML = `Scene <b>${S.level+1} / ${LEVELS.length}</b> · ${lv.name}`;
+  $('foundChip').innerHTML = `Found <b>${S.found.size}</b> · <b>${lv.diffs.length - S.found.size}</b> still hiding`;
+  $('scoreChip').innerHTML = `Score <b>${S.score}</b>`;
+  $('timeChip').innerHTML = `Time <b>${fmtTime(S.timeLeft)}</b>`;
+  $('timeChip').classList.toggle('warn', S.timeLeft<=20 && S.mode==='playing');
+  $('streakChip').innerHTML = `Streak <b>×${S.streak}</b>`;
+  $('pauseBtn').textContent = S.mode==='paused' ? 'Resume' : 'Pause';
+  $('soundBtn').textContent = soundOn ? 'Sound on' : 'Sound off';
+  const pips = $('pips'); pips.innerHTML='';
+  LEVELS.forEach((_,i)=>{ const d=document.createElement('div');
+    d.className='pip'+(i<S.level||S.mode==='victory'?' done':i===S.level?' now':'');
+    pips.appendChild(d); });
+  $('frameL').classList.toggle('focused', S.reticle.show && S.reticle.side===0);
+  $('frameR').classList.toggle('focused', S.reticle.show && S.reticle.side===1);
+}
+function showOverlay(title,text,big,btn){
+  $('ovTitle').textContent=title; $('ovText').textContent=text;
+  $('ovBig').textContent=big||''; $('ovBtn').textContent=btn;
+  $('overlay').classList.add('show');
+}
+function hideOverlay(){ $('overlay').classList.remove('show'); }
+
+function startScene(i,keepScore=true){
+  S.level=i; S.found=new Set(); S.marks=[]; S.hintIdx=-1;
+  S.timeLeft=LEVELS[i].time; S.mode='playing'; S.streak=0;
+  if(!keepScore){ S.score=0; S.totalFound=0; S.hints=0; S.wrong=0; S.bestStreak=0; }
+  hideOverlay(); refreshHud();
+  setMsg(`${LEVELS[i].name} — ${LEVELS[i].diffs.length} differences are hiding in the twin.`);
+}
+function sceneCleared(){
+  const bonus = Math.ceil(S.timeLeft)*5;
+  S.score += bonus; S.mode='clear'; sfxClear(); refreshHud();
+  if(S.level === LEVELS.length-1){
+    S.mode='victory';
+    showOverlay('Master of the Twin Reef',
+      `All ${TOTAL_DIFFS} differences found across six reefs. The morning post sails on time, every twin stamped and sorted. Hints used: ${S.hints} · wrong marks: ${S.wrong} · best streak: ×${S.bestStreak}.`,
+      `Final score ${S.score}`,'Play again');
+  } else {
+    showOverlay(`${LEVELS[S.level].name} — sorted!`,
+      `Every difference ringed with time to spare. Tide bonus +${bonus} points. Next reef: ${LEVELS[S.level+1].name}.`,
+      `Score ${S.score}`,'Next reef →');
+  }
+  refreshHud();
+}
+function timeUp(){
+  S.mode='over'; sfxWrong(); refreshHud();
+  const left = LEVELS[S.level].diffs.length - S.found.size;
+  showOverlay('The tide came in…',
+    `${left} difference${left===1?' was':'s were'} still hiding in ${LEVELS[S.level].name}. The twin keeps its secrets — this time.`,
+    `Score ${S.score}`,'Retry this reef');
+}
+function markAt(x,y){
+  if(S.mode!=='playing') return;
+  const lv=LEVELS[S.level];
+  let hit=-1, best=1e9;
+  lv.diffs.forEach((d,i)=>{ if(S.found.has(i)) return;
+    const dist=Math.hypot(x-d[0],y-d[1]);
+    if(dist<=d[2] && dist<best){ best=dist; hit=i; } });
+  if(hit>=0){
+    S.found.add(hit); S.totalFound++; S.streak++;
+    S.bestStreak=Math.max(S.bestStreak,S.streak);
+    const gain=100+(S.streak-1)*15; S.score+=gain;
+    if(S.hintIdx===hit) S.hintIdx=-1;
+    sfxFind();
+    const left=lv.diffs.length-S.found.size;
+    setMsg(`✦ ${lv.diffs[hit][3]}. +${gain}${left? ` — ${left} still hiding.`:' — that was the last one!'}`);
+    refreshHud();
+    if(left===0) setTimeout(sceneCleared, 650);
+  } else {
+    S.wrong++; S.streak=0; S.score=Math.max(0,S.score-25); S.timeLeft-=3;
+    S.marks.push({x,y,until:performance.now()+900});
+    sfxWrong();
+    setMsg('✗ No difference there — −25 points and −3 seconds. The twin is smug.');
+    refreshHud();
+    if(S.timeLeft<=0) timeUp();
+  }
+}
+function useHint(){
+  if(S.mode!=='playing') return;
+  const lv=LEVELS[S.level];
+  const left=lv.diffs.map((_,i)=>i).filter(i=>!S.found.has(i));
+  if(!left.length) return;
+  S.hintIdx=left[Math.floor(Math.random()*left.length)];
+  S.hintUntil=performance.now()+2600; S.hints++;
+  S.score=Math.max(0,S.score-40); sfxHint();
+  setMsg('✦ The brass ring trembles near something the twin changed… (−40)');
+  refreshHud();
+}
+/* ---------- rendering ---------- */
+function drawPanel(c,v,t,now){
+  const lv=LEVELS[S.level];
+  c.clearRect(0,0,W,H);
+  lv.paint(c,v,t);
+  // golden postmark rings on found differences (both paintings)
+  for(const i of S.found){
+    const [x,y,r]=lv.diffs[i];
+    c.beginPath(); c.arc(x,y,Math.min(r,40),0,Math.PI*2);
+    c.strokeStyle='rgba(255,209,102,.95)'; c.lineWidth=3.5; c.stroke();
+    c.beginPath(); c.arc(x,y,Math.min(r,40)+5,0,Math.PI*2);
+    c.strokeStyle='rgba(255,209,102,.4)'; c.lineWidth=2; c.stroke();
+    circ(c,x+Math.min(r,40)*0.72,y-Math.min(r,40)*0.72,9,'#ffd166');
+    c.fillStyle='#7a4a12'; c.font='bold 11px Georgia'; c.textAlign='center';
+    c.fillText('✓',x+Math.min(r,40)*0.72,y-Math.min(r,40)*0.72+4);
+  }
+  // hint ring
+  if(S.hintIdx>=0 && now<S.hintUntil && !S.found.has(S.hintIdx)){
+    const [x,y]=lv.diffs[S.hintIdx];
+    const pulse=34+Math.sin(now*0.012)*7;
+    c.beginPath(); c.arc(x,y,pulse,0,Math.PI*2);
+    c.strokeStyle='rgba(255,240,170,.95)'; c.lineWidth=3;
+    c.setLineDash([8,7]); c.stroke(); c.setLineDash([]);
+  }
+  // wrong-mark crosses
+  S.marks=S.marks.filter(m=>now<m.until);
+  for(const m of S.marks){
+    c.strokeStyle='rgba(255,90,80,.95)'; c.lineWidth=4; c.lineCap='round';
+    line(c,m.x-11,m.y-11,m.x+11,m.y+11,'rgba(255,90,80,.95)',4);
+    line(c,m.x+11,m.y-11,m.x-11,m.y+11,'rgba(255,90,80,.95)',4);
+  }
+  // keyboard reticle
+  if(S.reticle.show && S.reticle.side===v && S.mode==='playing'){
+    const {x,y}=S.reticle;
+    c.beginPath(); c.arc(x,y,17,0,Math.PI*2);
+    c.strokeStyle='#ffd166'; c.lineWidth=2.5; c.stroke();
+    line(c,x-24,y,x-10,y,'#ffd166',2.5); line(c,x+10,y,x+24,y,'#ffd166',2.5);
+    line(c,x,y-24,x,y-10,'#ffd166',2.5); line(c,x,y+10,x,y+24,'#ffd166',2.5);
+  }
+  if(S.mode==='paused'){
+    c.fillStyle='rgba(4,26,36,.55)'; c.fillRect(0,0,W,H);
+    c.fillStyle='#eaf7f4'; c.font='italic 30px Georgia'; c.textAlign='center';
+    c.fillText('Paused — the reef holds its breath',W/2,H/2);
+  }
+}
+let lastTs=performance.now(), hudTick=0;
+function frame(now){
+  const dt=Math.min(0.05,(now-lastTs)/1000); lastTs=now;
+  if(S.mode==='playing' && !SHOT){
+    S.timeLeft-=dt;
+    if(S.timeLeft<=0){ S.timeLeft=0; timeUp(); }
+    if(now-hudTick>200){ hudTick=now; refreshHud(); }
+  }
+  const t = SHOT ? 2.35 : now/1000;
+  drawPanel(ctxL,0,t,now); drawPanel(ctxR,1,t,now);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- input ---------- */
+function panelPoint(ev,canvas){
+  const r=canvas.getBoundingClientRect();
+  return { x:(ev.clientX-r.left)/r.width*W, y:(ev.clientY-r.top)/r.height*H };
+}
+for(const [canvas,side] of [[cvL,0],[cvR,1]]){
+  canvas.addEventListener('click',ev=>{
+    const p=panelPoint(ev,canvas);
+    S.reticle={side,x:p.x,y:p.y,show:S.reticle.show};
+    markAt(p.x,p.y);
+  });
+}
+function togglePause(){
+  if(S.mode==='playing'){ S.mode='paused'; setMsg('Paused. Press P or Resume when ready.'); }
+  else if(S.mode==='paused'){ S.mode='playing'; setMsg('Back to the reef.'); }
+  refreshHud();
+}
+$('hintBtn').addEventListener('click',useHint);
+$('pauseBtn').addEventListener('click',togglePause);
+$('restartBtn').addEventListener('click',()=>{ if(S.mode!=='menu') startScene(S.level); });
+$('soundBtn').addEventListener('click',()=>{ soundOn=!soundOn; refreshHud(); });
+$('ovBtn').addEventListener('click',()=>{
+  if(S.mode==='menu'||S.mode==='victory') startScene(0,false);
+  else if(S.mode==='clear') startScene(S.level+1);
+  else if(S.mode==='over') startScene(S.level);
+});
+document.addEventListener('keydown',ev=>{
+  const k=ev.key;
+  if(k==='Tab'){ ev.preventDefault(); S.reticle.show=true;
+    S.reticle.side=1-S.reticle.side; refreshHud(); return; }
+  if(k.startsWith('Arrow')){ ev.preventDefault(); S.reticle.show=true;
+    const step=ev.shiftKey?6:18;
+    if(k==='ArrowLeft') S.reticle.x=clamp(S.reticle.x-step,10,W-10);
+    if(k==='ArrowRight') S.reticle.x=clamp(S.reticle.x+step,10,W-10);
+    if(k==='ArrowUp') S.reticle.y=clamp(S.reticle.y-step,10,H-10);
+    if(k==='ArrowDown') S.reticle.y=clamp(S.reticle.y+step,10,H-10);
+    refreshHud(); return; }
+  if(k==='Enter'||k===' '){ if(S.mode==='playing'&&S.reticle.show){
+    ev.preventDefault(); markAt(S.reticle.x,S.reticle.y); } return; }
+  const lk=k.toLowerCase();
+  if(lk==='h') useHint();
+  else if(lk==='p') togglePause();
+  else if(lk==='r'){ if(S.mode!=='menu') startScene(S.level); }
+  else if(lk==='m'){ soundOn=!soundOn; refreshHud(); }
+});
+
+/* ---------- boot / screenshot staging ---------- */
+function stageShot(){
+  // Deterministic mid-game states so screenshots show the real game:
+  // two paintings, golden rings on finds, several still hiding, counter up.
+  const setup=(level,foundIdx,score,timeLeft,streak,msg)=>{
+    S.level=level; S.found=new Set(foundIdx); S.score=score;
+    S.timeLeft=timeLeft; S.streak=streak; S.mode='playing';
+    S.totalFound=foundIdx.length; hideOverlay(); refreshHud(); setMsg(msg);
+  };
+  if(SHOT==='cover') setup(0,[0,4],245,107,2,
+    '✦ The striped fish changed colour. +115 — 5 still hiding.');
+  else if(SHOT==='play') setup(2,[0,1,3],612,84,3,
+    '✦ The elder turtle is wearing a hat in the twin. +130 — 4 still hiding.');
+  else if(SHOT==='hint'){ setup(4,[1,4],880,63,2,
+    '✦ The brass ring trembles near something the twin changed… (−40)');
+    S.hintIdx=0; S.hintUntil=performance.now()+60000; }
+  else if(SHOT==='victory'){ setup(5,[0,1,2,3,4,5,6],2480,41,7,'');
+    S.mode='victory'; S.hints=3; S.wrong=5; S.bestStreak=9; refreshHud();
+    showOverlay('Master of the Twin Reef',
+      `All ${TOTAL_DIFFS} differences found across six reefs. The morning post sails on time, every twin stamped and sorted. Hints used: 3 · wrong marks: 5 · best streak: ×9.`,
+      'Final score 2480','Play again'); }
+}
+if(SHOT) stageShot();
+else {
+  S.mode='menu'; refreshHud();
+  showOverlay('Twin Reef — the Sunken Post Office',
+    `Six reef paintings, each copied for the morning post — and each twin quietly wrong in ${LEVELS[0].diffs.length}–7 places, ${TOTAL_DIFFS} differences in all. Click a difference in either painting to ring it with a golden postmark before the tide runs out.`,
+    '','Begin the round');
+}
+refreshHud();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
